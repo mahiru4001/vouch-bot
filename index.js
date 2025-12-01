@@ -1,11 +1,45 @@
 require('dotenv').config();
 const { Client, GatewayIntentBits, REST, Routes, SlashCommandBuilder, EmbedBuilder } = require('discord.js');
+const { Pool } = require('pg');
 
 const client = new Client({
   intents: [GatewayIntentBits.Guilds]
 });
 
-const vouches = new Map();
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL
+});
+
+async function initDatabase() {
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS vouches (
+        user_id VARCHAR(255) PRIMARY KEY,
+        vouch_count INTEGER DEFAULT 0
+      )
+    `);
+    console.log('Database initialized successfully!');
+  } catch (error) {
+    console.error('Error initializing database:', error);
+  }
+}
+
+async function getVouches(userId) {
+  const result = await pool.query(
+    'SELECT vouch_count FROM vouches WHERE user_id = $1',
+    [userId]
+  );
+  return result.rows.length > 0 ? result.rows[0].vouch_count : 0;
+}
+
+async function addVouch(userId) {
+  await pool.query(`
+    INSERT INTO vouches AS v (user_id, vouch_count)
+    VALUES ($1, 1)
+    ON CONFLICT (user_id)
+    DO UPDATE SET vouch_count = v.vouch_count + 1
+  `, [userId]);
+}
 
 const commands = [
   new SlashCommandBuilder()
@@ -43,8 +77,9 @@ async function registerCommands() {
   }
 }
 
-client.once('ready', () => {
+client.once('ready', async () => {
   console.log(`Logged in as ${client.user.tag}!`);
+  await initDatabase();
   registerCommands();
 });
 
@@ -63,35 +98,51 @@ client.on('interactionCreate', async interaction => {
       });
     }
 
-    const currentVouches = vouches.get(targetUser.id) || 0;
-    vouches.set(targetUser.id, currentVouches + 1);
+    try {
+      await addVouch(targetUser.id);
 
-    const embed = new EmbedBuilder()
-      .setColor(0x00FF00)
-      .setTitle('Vouch Received!')
-      .setDescription(`Thank you for vouching us!\n\n${interaction.user} has vouched for ${targetUser}`)
-      .setTimestamp()
-      .setFooter({ text: 'Vouch System' });
+      const embed = new EmbedBuilder()
+        .setColor(0x00FF00)
+        .setTitle('Vouch Received!')
+        .setDescription(`Thank you for vouching us!\n\n${interaction.user} has vouched for ${targetUser}`)
+        .setTimestamp()
+        .setFooter({ text: 'Vouch System' });
 
-    await interaction.reply({ embeds: [embed] });
+      await interaction.reply({ embeds: [embed] });
+    } catch (error) {
+      console.error('Error adding vouch:', error);
+      await interaction.reply({
+        content: 'There was an error recording the vouch. Please try again.',
+        ephemeral: true
+      });
+    }
   }
 
   if (commandName === 'vouches') {
     const targetUser = interaction.options.getUser('user');
-    const userVouches = vouches.get(targetUser.id) || 0;
 
-    const embed = new EmbedBuilder()
-      .setColor(0x5865F2)
-      .setTitle('Vouch Count')
-      .setThumbnail(targetUser.displayAvatarURL({ dynamic: true }))
-      .addFields(
-        { name: 'User', value: `${targetUser}`, inline: true },
-        { name: 'Total Vouches', value: `${userVouches}`, inline: true }
-      )
-      .setTimestamp()
-      .setFooter({ text: 'Vouch System' });
+    try {
+      const userVouches = await getVouches(targetUser.id);
 
-    await interaction.reply({ embeds: [embed] });
+      const embed = new EmbedBuilder()
+        .setColor(0x5865F2)
+        .setTitle('Vouch Count')
+        .setThumbnail(targetUser.displayAvatarURL({ dynamic: true }))
+        .addFields(
+          { name: 'User', value: `${targetUser}`, inline: true },
+          { name: 'Total Vouches', value: `${userVouches}`, inline: true }
+        )
+        .setTimestamp()
+        .setFooter({ text: 'Vouch System' });
+
+      await interaction.reply({ embeds: [embed] });
+    } catch (error) {
+      console.error('Error getting vouches:', error);
+      await interaction.reply({
+        content: 'There was an error checking the vouches. Please try again.',
+        ephemeral: true
+      });
+    }
   }
 });
 

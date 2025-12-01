@@ -1,20 +1,22 @@
 # Discord Vouch Bot
 
 ## Overview
-A Discord bot that allows users to vouch for each other and track vouch counts.
+A Discord bot that allows users to vouch for each other and track vouch counts with persistent database storage.
 
 ## Features
 - `/vouch @user` - Vouch for a user (adds +1 to their vouch count)
 - `/vouches @user` - Check how many vouches a user has (displays in embed)
+- Permanent storage - Vouches are saved to a PostgreSQL database and persist across bot restarts
 
 ## Project Structure
-- `index.js` - Main bot file with slash command handlers
+- `index.js` - Main bot file with slash command handlers and database integration
 - `.gitignore` - Git ignore file for Node.js
 - `package.json` - Node.js dependencies
 
 ## Environment Variables Required
 - `DISCORD_BOT_TOKEN` - Your Discord bot token from the Discord Developer Portal
 - `DISCORD_CLIENT_ID` - Your Discord application/client ID
+- `DATABASE_URL` - PostgreSQL connection string (auto-configured by Replit)
 
 ## How to Get Bot Token and Client ID
 1. Go to https://discord.com/developers/applications
@@ -24,11 +26,18 @@ A Discord bot that allows users to vouch for each other and track vouch counts.
 5. Enable "Message Content Intent" under Privileged Gateway Intents if needed
 6. Use the OAuth2 URL Generator to invite the bot to your server with `bot` and `applications.commands` scopes
 
+## Database Schema
+- Table: `vouches`
+  - `user_id` (VARCHAR) - Discord user ID (primary key)
+  - `vouch_count` (INTEGER) - Number of vouches received
+
 ## Tech Stack
 - Node.js 20
 - discord.js v14
 - dotenv for environment variables
-- In-memory storage (Map) for vouch data
+- PostgreSQL for persistent vouch storage
+- pg (node-postgres) for database connection
 
 ## Recent Changes
+- December 2025: Added PostgreSQL database for permanent vouch storage
 - December 2025: Initial bot creation with /vouch and /vouches commands
