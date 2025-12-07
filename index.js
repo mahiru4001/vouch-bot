@@ -80,7 +80,7 @@ async function setVouches(userId, amount) {
 
 const commands = [
   new SlashCommandBuilder()
-    .setName('vouch')
+    .setName('trusteds')
     .setDescription('Vouch for a middleman')
     .addUserOption(option =>
       option.setName('user')
@@ -173,7 +173,7 @@ client.on('interactionCreate', async interaction => {
 
   const { commandName } = interaction;
 
-  if (commandName === 'vouch') {
+  if (commandName === 'trusteds') {
     const targetUser = interaction.options.getUser('user');
     
     if (targetUser.id === interaction.user.id) {
