@@ -3,6 +3,7 @@ const { Client, GatewayIntentBits, REST, Routes, SlashCommandBuilder, EmbedBuild
 const { Pool } = require('pg');
 
 const MIDDLEMAN_ROLE_ID = '1442642961484480665';
+const LEADERBOARD_CHANNEL_ID = '1447184217921556555';
 
 const client = new Client({
   intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers]
@@ -12,6 +13,8 @@ const pool = new Pool({
   connectionString: process.env.DATABASE_URL
 });
 
+let leaderboardMessageId = null;
+
 async function initDatabase() {
   try {
     await pool.query(`
@@ -20,10 +23,30 @@ async function initDatabase() {
         vouch_count INTEGER DEFAULT 0
       )
     `);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS bot_settings (
+        key VARCHAR(255) PRIMARY KEY,
+        value TEXT
+      )
+    `);
+    const result = await pool.query("SELECT value FROM bot_settings WHERE key = 'leaderboard_message_id'");
+    if (result.rows.length > 0) {
+      leaderboardMessageId = result.rows[0].value;
+    }
     console.log('Database initialized successfully!');
   } catch (error) {
     console.error('Error initializing database:', error);
   }
+}
+
+async function saveLeaderboardMessageId(messageId) {
+  await pool.query(`
+    INSERT INTO bot_settings (key, value)
+    VALUES ('leaderboard_message_id', $1)
+    ON CONFLICT (key)
+    DO UPDATE SET value = $1
+  `, [messageId]);
+  leaderboardMessageId = messageId;
 }
 
 async function getVouches(userId) {
@@ -76,6 +99,58 @@ async function setVouches(userId, amount) {
     ON CONFLICT (user_id)
     DO UPDATE SET vouch_count = $2
   `, [userId, amount]);
+}
+
+async function createLeaderboardEmbed() {
+  const leaderboardData = await getLeaderboard(10);
+  
+  let leaderboardText = '';
+  if (leaderboardData.length === 0) {
+    leaderboardText = 'No vouches recorded yet!';
+  } else {
+    for (let i = 0; i < leaderboardData.length; i++) {
+      const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `**${i + 1}.**`;
+      leaderboardText += `${medal} <@${leaderboardData[i].user_id}> - **${leaderboardData[i].vouch_count}** vouches\n`;
+    }
+  }
+
+  return new EmbedBuilder()
+    .setColor(0xFFD700)
+    .setTitle('🏆 Live Vouch Leaderboard')
+    .setDescription(leaderboardText)
+    .setTimestamp()
+    .setFooter({ text: 'Updates automatically • Last updated' });
+}
+
+async function updateLiveLeaderboard() {
+  try {
+    const channel = await client.channels.fetch(LEADERBOARD_CHANNEL_ID);
+    if (!channel) {
+      console.error('Leaderboard channel not found');
+      return;
+    }
+
+    const embed = await createLeaderboardEmbed();
+
+    if (leaderboardMessageId) {
+      try {
+        const message = await channel.messages.fetch(leaderboardMessageId);
+        await message.edit({ embeds: [embed] });
+        console.log('Leaderboard updated successfully');
+      } catch (error) {
+        console.log('Previous leaderboard message not found, creating new one...');
+        const newMessage = await channel.send({ embeds: [embed] });
+        await saveLeaderboardMessageId(newMessage.id);
+        console.log('New leaderboard message created');
+      }
+    } else {
+      const newMessage = await channel.send({ embeds: [embed] });
+      await saveLeaderboardMessageId(newMessage.id);
+      console.log('Leaderboard message created');
+    }
+  } catch (error) {
+    console.error('Error updating live leaderboard:', error);
+  }
 }
 
 const commands = [
@@ -166,6 +241,9 @@ client.once('ready', async () => {
   console.log(`Logged in as ${client.user.tag}!`);
   await initDatabase();
   registerCommands();
+  
+  await updateLiveLeaderboard();
+  setInterval(updateLiveLeaderboard, 60000);
 });
 
 client.on('interactionCreate', async interaction => {
@@ -203,6 +281,8 @@ client.on('interactionCreate', async interaction => {
         .setFooter({ text: 'Vouch System' });
 
       await interaction.reply({ embeds: [embed] });
+      
+      await updateLiveLeaderboard();
     } catch (error) {
       console.error('Error adding vouch:', error);
       await interaction.reply({
@@ -292,6 +372,8 @@ client.on('interactionCreate', async interaction => {
         .setFooter({ text: `Modified by ${interaction.user.tag}` });
 
       await interaction.reply({ embeds: [embed] });
+      
+      await updateLiveLeaderboard();
     } catch (error) {
       console.error('Error adding vouches:', error);
       await interaction.reply({
@@ -320,6 +402,8 @@ client.on('interactionCreate', async interaction => {
         .setFooter({ text: `Modified by ${interaction.user.tag}` });
 
       await interaction.reply({ embeds: [embed] });
+      
+      await updateLiveLeaderboard();
     } catch (error) {
       console.error('Error removing vouches:', error);
       await interaction.reply({
@@ -344,6 +428,8 @@ client.on('interactionCreate', async interaction => {
         .setFooter({ text: `Modified by ${interaction.user.tag}` });
 
       await interaction.reply({ embeds: [embed] });
+      
+      await updateLiveLeaderboard();
     } catch (error) {
       console.error('Error setting vouches:', error);
       await interaction.reply({

@@ -14,6 +14,7 @@ A Discord bot that allows users to vouch for each other and track vouch counts w
 
 ## Configuration
 - Middleman Role ID: `1442642961484480665` - Only users with this role can receive vouches
+- Leaderboard Channel ID: `1447184217921556555` - Live leaderboard updates in this channel
 
 ## Project Structure
 - `index.js` - Main bot file with slash command handlers and database integration
