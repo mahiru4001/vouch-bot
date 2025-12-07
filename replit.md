@@ -4,12 +4,16 @@
 A Discord bot that allows users to vouch for each other and track vouch counts with persistent database storage.
 
 ## Features
-- `/vouch @user` - Vouch for a user (adds +1 to their vouch count)
+- `/vouch @user` - Vouch for a middleman (only users with Middleman role can be vouched)
 - `/vouches @user` - Check how many vouches a user has (displays in embed)
+- `/leaderboard` - View the top 10 vouched middlemen
 - `/addvouches @user amount` - Add multiple vouches to a user (Admin only)
 - `/removevouches @user amount` - Remove vouches from a user (Admin only)
 - `/setvouches @user amount` - Set a user's vouch count to a specific number (Admin only)
 - Permanent storage - Vouches are saved to a PostgreSQL database and persist across bot restarts
+
+## Configuration
+- Middleman Role ID: `1442642961484480665` - Only users with this role can receive vouches
 
 ## Project Structure
 - `index.js` - Main bot file with slash command handlers and database integration

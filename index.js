@@ -2,8 +2,10 @@ require('dotenv').config();
 const { Client, GatewayIntentBits, REST, Routes, SlashCommandBuilder, EmbedBuilder, PermissionFlagsBits } = require('discord.js');
 const { Pool } = require('pg');
 
+const MIDDLEMAN_ROLE_ID = '1442642961484480665';
+
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds]
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers]
 });
 
 const pool = new Pool({
@@ -30,6 +32,14 @@ async function getVouches(userId) {
     [userId]
   );
   return result.rows.length > 0 ? result.rows[0].vouch_count : 0;
+}
+
+async function getLeaderboard(limit = 10) {
+  const result = await pool.query(
+    'SELECT user_id, vouch_count FROM vouches WHERE vouch_count > 0 ORDER BY vouch_count DESC LIMIT $1',
+    [limit]
+  );
+  return result.rows;
 }
 
 async function addVouch(userId) {
@@ -71,10 +81,10 @@ async function setVouches(userId, amount) {
 const commands = [
   new SlashCommandBuilder()
     .setName('vouch')
-    .setDescription('Vouch for a user')
+    .setDescription('Vouch for a middleman')
     .addUserOption(option =>
       option.setName('user')
-        .setDescription('The user to vouch for')
+        .setDescription('The middleman to vouch for')
         .setRequired(true)
     ),
   new SlashCommandBuilder()
@@ -85,6 +95,9 @@ const commands = [
         .setDescription('The user to check vouches for')
         .setRequired(true)
     ),
+  new SlashCommandBuilder()
+    .setName('leaderboard')
+    .setDescription('View the top vouched middlemen'),
   new SlashCommandBuilder()
     .setName('addvouches')
     .setDescription('Add vouches to a user (Admin only)')
@@ -171,6 +184,15 @@ client.on('interactionCreate', async interaction => {
     }
 
     try {
+      const member = await interaction.guild.members.fetch(targetUser.id);
+      
+      if (!member.roles.cache.has(MIDDLEMAN_ROLE_ID)) {
+        return interaction.reply({
+          content: 'You can only vouch for users with the Middleman role!',
+          ephemeral: true
+        });
+      }
+
       await addVouch(targetUser.id);
 
       const embed = new EmbedBuilder()
@@ -212,6 +234,40 @@ client.on('interactionCreate', async interaction => {
       console.error('Error getting vouches:', error);
       await interaction.reply({
         content: 'There was an error checking the vouches. Please try again.',
+        ephemeral: true
+      });
+    }
+  }
+
+  if (commandName === 'leaderboard') {
+    try {
+      const leaderboardData = await getLeaderboard(10);
+
+      if (leaderboardData.length === 0) {
+        return interaction.reply({
+          content: 'No vouches have been recorded yet!',
+          ephemeral: true
+        });
+      }
+
+      let leaderboardText = '';
+      for (let i = 0; i < leaderboardData.length; i++) {
+        const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `**${i + 1}.**`;
+        leaderboardText += `${medal} <@${leaderboardData[i].user_id}> - **${leaderboardData[i].vouch_count}** vouches\n`;
+      }
+
+      const embed = new EmbedBuilder()
+        .setColor(0xFFD700)
+        .setTitle('🏆 Vouch Leaderboard')
+        .setDescription(leaderboardText)
+        .setTimestamp()
+        .setFooter({ text: 'Top Middlemen by Vouches' });
+
+      await interaction.reply({ embeds: [embed] });
+    } catch (error) {
+      console.error('Error getting leaderboard:', error);
+      await interaction.reply({
+        content: 'There was an error loading the leaderboard. Please try again.',
         ephemeral: true
       });
     }
