@@ -1,5 +1,5 @@
 require('dotenv').config();
-const { Client, GatewayIntentBits, REST, Routes, SlashCommandBuilder, EmbedBuilder } = require('discord.js');
+const { Client, GatewayIntentBits, REST, Routes, SlashCommandBuilder, EmbedBuilder, PermissionFlagsBits } = require('discord.js');
 const { Pool } = require('pg');
 
 const client = new Client({
@@ -41,6 +41,33 @@ async function addVouch(userId) {
   `, [userId]);
 }
 
+async function addVouchesAmount(userId, amount) {
+  await pool.query(`
+    INSERT INTO vouches AS v (user_id, vouch_count)
+    VALUES ($1, $2)
+    ON CONFLICT (user_id)
+    DO UPDATE SET vouch_count = v.vouch_count + $2
+  `, [userId, amount]);
+}
+
+async function removeVouchesAmount(userId, amount) {
+  await pool.query(`
+    INSERT INTO vouches AS v (user_id, vouch_count)
+    VALUES ($1, 0)
+    ON CONFLICT (user_id)
+    DO UPDATE SET vouch_count = GREATEST(0, v.vouch_count - $2)
+  `, [userId, amount]);
+}
+
+async function setVouches(userId, amount) {
+  await pool.query(`
+    INSERT INTO vouches (user_id, vouch_count)
+    VALUES ($1, $2)
+    ON CONFLICT (user_id)
+    DO UPDATE SET vouch_count = $2
+  `, [userId, amount]);
+}
+
 const commands = [
   new SlashCommandBuilder()
     .setName('vouch')
@@ -57,7 +84,52 @@ const commands = [
       option.setName('user')
         .setDescription('The user to check vouches for')
         .setRequired(true)
+    ),
+  new SlashCommandBuilder()
+    .setName('addvouches')
+    .setDescription('Add vouches to a user (Admin only)')
+    .addUserOption(option =>
+      option.setName('user')
+        .setDescription('The user to add vouches to')
+        .setRequired(true)
     )
+    .addIntegerOption(option =>
+      option.setName('amount')
+        .setDescription('Number of vouches to add')
+        .setRequired(true)
+        .setMinValue(1)
+    )
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
+  new SlashCommandBuilder()
+    .setName('removevouches')
+    .setDescription('Remove vouches from a user (Admin only)')
+    .addUserOption(option =>
+      option.setName('user')
+        .setDescription('The user to remove vouches from')
+        .setRequired(true)
+    )
+    .addIntegerOption(option =>
+      option.setName('amount')
+        .setDescription('Number of vouches to remove')
+        .setRequired(true)
+        .setMinValue(1)
+    )
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
+  new SlashCommandBuilder()
+    .setName('setvouches')
+    .setDescription('Set a user\'s vouch count (Admin only)')
+    .addUserOption(option =>
+      option.setName('user')
+        .setDescription('The user to set vouches for')
+        .setRequired(true)
+    )
+    .addIntegerOption(option =>
+      option.setName('amount')
+        .setDescription('Number to set vouches to')
+        .setRequired(true)
+        .setMinValue(0)
+    )
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
 ].map(command => command.toJSON());
 
 async function registerCommands() {
@@ -140,6 +212,86 @@ client.on('interactionCreate', async interaction => {
       console.error('Error getting vouches:', error);
       await interaction.reply({
         content: 'There was an error checking the vouches. Please try again.',
+        ephemeral: true
+      });
+    }
+  }
+
+  if (commandName === 'addvouches') {
+    const targetUser = interaction.options.getUser('user');
+    const amount = interaction.options.getInteger('amount');
+
+    try {
+      await addVouchesAmount(targetUser.id, amount);
+      const newTotal = await getVouches(targetUser.id);
+
+      const embed = new EmbedBuilder()
+        .setColor(0x00FF00)
+        .setTitle('Vouches Added')
+        .setDescription(`Added **${amount}** vouches to ${targetUser}`)
+        .addFields(
+          { name: 'New Total', value: `${newTotal}`, inline: true }
+        )
+        .setTimestamp()
+        .setFooter({ text: `Modified by ${interaction.user.tag}` });
+
+      await interaction.reply({ embeds: [embed] });
+    } catch (error) {
+      console.error('Error adding vouches:', error);
+      await interaction.reply({
+        content: 'There was an error adding vouches. Please try again.',
+        ephemeral: true
+      });
+    }
+  }
+
+  if (commandName === 'removevouches') {
+    const targetUser = interaction.options.getUser('user');
+    const amount = interaction.options.getInteger('amount');
+
+    try {
+      await removeVouchesAmount(targetUser.id, amount);
+      const newTotal = await getVouches(targetUser.id);
+
+      const embed = new EmbedBuilder()
+        .setColor(0xFF6B6B)
+        .setTitle('Vouches Removed')
+        .setDescription(`Removed **${amount}** vouches from ${targetUser}`)
+        .addFields(
+          { name: 'New Total', value: `${newTotal}`, inline: true }
+        )
+        .setTimestamp()
+        .setFooter({ text: `Modified by ${interaction.user.tag}` });
+
+      await interaction.reply({ embeds: [embed] });
+    } catch (error) {
+      console.error('Error removing vouches:', error);
+      await interaction.reply({
+        content: 'There was an error removing vouches. Please try again.',
+        ephemeral: true
+      });
+    }
+  }
+
+  if (commandName === 'setvouches') {
+    const targetUser = interaction.options.getUser('user');
+    const amount = interaction.options.getInteger('amount');
+
+    try {
+      await setVouches(targetUser.id, amount);
+
+      const embed = new EmbedBuilder()
+        .setColor(0xFFA500)
+        .setTitle('Vouches Updated')
+        .setDescription(`Set ${targetUser}'s vouches to **${amount}**`)
+        .setTimestamp()
+        .setFooter({ text: `Modified by ${interaction.user.tag}` });
+
+      await interaction.reply({ embeds: [embed] });
+    } catch (error) {
+      console.error('Error setting vouches:', error);
+      await interaction.reply({
+        content: 'There was an error setting vouches. Please try again.',
         ephemeral: true
       });
     }

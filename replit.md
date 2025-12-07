@@ -6,6 +6,9 @@ A Discord bot that allows users to vouch for each other and track vouch counts w
 ## Features
 - `/vouch @user` - Vouch for a user (adds +1 to their vouch count)
 - `/vouches @user` - Check how many vouches a user has (displays in embed)
+- `/addvouches @user amount` - Add multiple vouches to a user (Admin only)
+- `/removevouches @user amount` - Remove vouches from a user (Admin only)
+- `/setvouches @user amount` - Set a user's vouch count to a specific number (Admin only)
 - Permanent storage - Vouches are saved to a PostgreSQL database and persist across bot restarts
 
 ## Project Structure
