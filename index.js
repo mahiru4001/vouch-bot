@@ -80,7 +80,7 @@ async function setVouches(userId, amount) {
 
 const commands = [
   new SlashCommandBuilder()
-    .setName('trusteds')
+    .setName('vouch')
     .setDescription('Vouch for a middleman')
     .addUserOption(option =>
       option.setName('user')
@@ -96,7 +96,7 @@ const commands = [
         .setRequired(true)
     ),
   new SlashCommandBuilder()
-    .setName('leaderboard')
+    .setName('trusteds')
     .setDescription('View the top vouched middlemen'),
   new SlashCommandBuilder()
     .setName('addvouches')
@@ -173,7 +173,7 @@ client.on('interactionCreate', async interaction => {
 
   const { commandName } = interaction;
 
-  if (commandName === 'trusteds') {
+  if (commandName === 'vouch') {
     const targetUser = interaction.options.getUser('user');
     
     if (targetUser.id === interaction.user.id) {
@@ -239,7 +239,7 @@ client.on('interactionCreate', async interaction => {
     }
   }
 
-  if (commandName === 'leaderboard') {
+  if (commandName === 'trusteds') {
     try {
       const leaderboardData = await getLeaderboard(10);
 
